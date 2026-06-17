@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+
+{% block title %}Scanner Session - Smart Attendance System{% endblock %}
+{% block page_title %}Real-Time Attendance Scanner{% endblock %}
+
+{% block styles %}
+<style>
+    /* Absolute overlay positioning */
+    .scanner-wrapper {
+        position: relative;
+        width: 100%;
+        max-width: 640px;
+        margin: 0 auto;
+        border-radius: 16px;
+        overflow: hidden;
+        aspect-ratio: 4/3;
+        background: #000;
+        border: 2px solid var(--glass-border);
+    }
+    #webcam {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transform: scaleX(-1);
+    }
+    #overlayCanvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 5;
+        transform: scaleX(-1);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Banner when running in Simulation mode -->
+{% if not face_rec_available %}
+<div class="alert alert-custom alert-custom-info mb-4 border-warning border text-warning" style="background-color: rgba(245, 158, 11, 0.05);">
+    <div class="d-flex gap-2">
+        <i class="fa-solid fa-triangle-exclamation mt-1"></i>
+        <div>
+            <strong>Simulation Mode Active:</strong> The <code>face_recognition</code> / <code>dlib</code> library is not installed on the system. The interface will activate your camera, detect faces using Haar Cascades, and simulate attendance logging with enrolled students.
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="row g-4">
+    <!-- Camera Scanner Block -->
+    <div class="col-12 col-xl-7">
+        <div class="custom-card text-center h-100 d-flex flex-column justify-content-between">
+            <div class="text-start mb-3">
+                <h5 class="text-white mb-2 fw-bold"><i class="fa-solid fa-camera-retro text-indigo me-2"></i> Attendance Camera</h5>
+                <p class="text-secondary small">Select a subject session to initialize scanning.</p>
+            </div>
+
+            <!-- Subject & Session Controls -->
+            <div class="row g-3 text-start mb-3">
+                <div class="col-12 col-sm-8">
+                    <label class="form-label-custom" for="subject_select">Subject Session</label>
+                    <select class="form-select form-control-custom" id="subject_select" required>
+                        <option value="" disabled selected>-- Choose Subject --</option>
+                        {% if subjects %}
+                            {% for subject in subjects %}
+                            <option value="{{ subject.id }}">{{ subject.name }} ({{ subject.code }})</option>
+                            {% endfor %}
+                        {% else %}
+                            <option value="" disabled>No subjects assigned. Create subjects first.</option>
+                        {% endif %}
+                    </select>
+                </div>
+                <div class="col-12 col-sm-4 d-flex align-items-end">
+                    <button type="button" class="btn btn-primary-custom w-100 justify-content-center py-2" id="btnToggleScanner" disabled>
+                        <i class="fa-solid fa-power-off"></i> <span>Start Scanner</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Scanner Stream View -->
+            <div class="scanner-wrapper mb-3" id="scannerWrapper">
+                <video id="webcam" playsinline autoplay muted></video>
+                <canvas id="overlayCanvas" width="640" height="480"></canvas>
+                <div class="camera-overlay">
+                    <div class="scanner-line d-none" id="scannerLine"></div>
+                </div>
+            </div>
+
+            <!-- Session Stats Banner -->
+            <div class="d-flex justify-content-around bg-dark rounded-3 p-3 text-start border border-secondary-subtle">
+                <div>
+                    <span class="text-secondary small d-block">Scanner Status</span>
+                    <span class="fw-semibold text-white" id="scannerStatus"><i class="fa-solid fa-circle text-muted small me-1"></i> Offline</span>
+                </div>
+                <div class="border-end border-secondary-subtle"></div>
+                <div>
+                    <span class="text-secondary small d-block">Session Marked</span>
+                    <span class="fw-semibold text-white" id="sessionMarkedCount">0 Enrolled</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Sidebar Logging & Backup Entry -->
+    <div class="col-12 col-xl-5">
+        <div class="row g-4">
+            <!-- Session Live Logs -->
+            <div class="col-12">
+                <div class="custom-card" style="height: 380px; display: flex; flex-column; justify-content: space-between;">
+                    <h5 class="text-white mb-3 fw-bold"><i class="fa-solid fa-list-check text-indigo me-2"></i> Session Logs</h5>
+                    
+                    <div class="overflow-y-auto pe-1 flex-grow-1" id="sessionLogList" style="max-height: 290px;">
+                        <!-- Logs will render dynamically -->
+                        <div class="text-center text-secondary py-5" id="noLogsPlaceholder">
+                            <i class="fa-solid fa-hourglass-start fa-2x mb-2 d-block"></i>
+                            Start scanning to log student attendances.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Manual Overwrite Module -->
+            <div class="col-12">
+                <div class="custom-card">
+                    <h5 class="text-white mb-3 fw-bold"><i class="fa-solid fa-keyboard text-indigo me-2"></i> Manual Attendance Override</h5>
+                    <form id="manualAttendanceForm">
+                        <div class="row g-2">
+                            <div class="col-12">
+                                <label class="form-label-custom" for="manual_student_id">Student ID</label>
+                                <input type="text" class="form-control form-control-custom" id="manual_student_id" placeholder="e.g. STU2026001" required>
+                            </div>
+                            <div class="col-12 mt-2">
+                                <button type="submit" class="btn btn-outline-secondary w-100" id="btnManualSubmit">
+                                    <i class="fa-solid fa-signature"></i> Mark Manually
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="manualFeedback" class="mt-2 text-start small"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const subjectSelect = document.getElementById("subject_select");
+        const btnToggle = document.getElementById("btnToggleScanner");
+        const scannerWrapper = document.getElementById("scannerWrapper");
+        const scannerLine = document.getElementById("scannerLine");
+        const scannerStatus = document.getElementById("scannerStatus");
+        const sessionCount = document.getElementById("sessionMarkedCount");
+        const sessionLogList = document.getElementById("sessionLogList");
+        const placeholder = document.getElementById("noLogsPlaceholder");
+        
+        let controller = new WebcamController("webcam", "overlayCanvas");
+        let isScanning = false;
+        let scanInterval = null;
+        let markedStudentIds = new Set();
+        
+        // Enable Start button when subject is chosen
+        subjectSelect.addEventListener("change", () => {
+            btnToggle.disabled = false;
+        });
+
+        // Trigger webcam and scanning loop
+        btnToggle.addEventListener("click", async () => {
+            if (!isScanning) {
+                const started = await controller.start();
+                if (started) {
+                    isScanning = true;
+                    btnToggle.innerHTML = '<i class="fa-solid fa-circle-stop"></i> <span>Stop Scanner</span>';
+                    btnToggle.classList.replace("btn-primary-custom", "btn-danger");
+                    
+                    scannerWrapper.classList.add("pulse-scanning");
+                    scannerLine.classList.remove("d-none");
+                    scannerStatus.innerHTML = '<i class="fa-solid fa-circle text-success pulse small me-1"></i> Live Scanning';
+                    subjectSelect.disabled = true;
+                    
+                    // Clear logs from previous scan sessions
+                    markedStudentIds.clear();
+                    sessionLogList.innerHTML = '';
+                    sessionCount.textContent = "0 Enrolled";
+                    
+                    // Start processing frames every 1.5 seconds to balance performance and latency
+                    scanInterval = setInterval(processFrame, 1500);
+                } else {
+                    alert("Failed to initialize webcam. Grant camera permissions.");
+                }
+            } else {
+                stopScanner();
+            }
+        });
+
+        function stopScanner() {
+            clearInterval(scanInterval);
+            controller.stop();
+            isScanning = false;
+            
+            btnToggle.innerHTML = '<i class="fa-solid fa-power-off"></i> <span>Start Scanner</span>';
+            btnToggle.classList.replace("btn-danger", "btn-primary-custom");
+            
+            scannerWrapper.classList.remove("pulse-scanning");
+            scannerLine.classList.add("d-none");
+            scannerStatus.innerHTML = '<i class="fa-solid fa-circle text-muted small me-1"></i> Offline';
+            subjectSelect.disabled = false;
+            
+            const overlay = document.getElementById("overlayCanvas");
+            const ctx = overlay.getContext('2d');
+            ctx.clearRect(0, 0, overlay.width, overlay.height);
+            
+            if (markedStudentIds.size === 0) {
+                sessionLogList.appendChild(placeholder);
+            }
+        }
+
+        async function processFrame() {
+            if (!isScanning) return;
+            
+            const frame = controller.captureFrame("image/jpeg", 0.7);
+            if (!frame) return;
+            
+            const subjectId = subjectSelect.value;
+            
+            try {
+                const response = await fetch("/api/mark_attendance", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        subject_id: subjectId,
+                        image_base64: frame
+                    })
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    // Draw face boundary boxes
+                    // standard video dimensions
+                    const videoWidth = controller.video.videoWidth || 640;
+                    const videoHeight = controller.video.videoHeight || 480;
+                    drawFaceBoxes("overlayCanvas", data.faces, videoWidth, videoHeight);
+                    
+                    // Iterate and log recognized students
+                    data.faces.forEach(face => {
+                        if (face.matched && !markedStudentIds.has(face.student_id)) {
+                            markedStudentIds.add(face.student_id);
+                            logStudentSuccess(face.student_id, face.name, face.status || "Present");
+                            playChime();
+                        }
+                    });
+                }
+            } catch (err) {
+                console.error("Frame recognition error:", err);
+            }
+        }
+
+        function logStudentSuccess(studentId, name, status) {
+            // Remove placeholder if present
+            if (document.getElementById("noLogsPlaceholder")) {
+                document.getElementById("noLogsPlaceholder").remove();
+            }
+            
+            const now = new Date();
+            const timeString = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            
+            const logItem = document.createElement("div");
+            logItem.className = "d-flex align-items-center justify-content-between p-2 mb-2 bg-dark rounded border-start border-success border-3 animate-fade-in";
+            logItem.innerHTML = `
+                <div>
+                    <h6 class="text-white mb-0 fw-semibold">${name}</h6>
+                    <small class="text-muted">ID: <code>${studentId}</code> | Marked at ${timeString}</small>
+                </div>
+                <span class="badge badge-custom badge-present">${status}</span>
+            `;
+            
+            sessionLogList.insertBefore(logItem, sessionLogList.firstChild);
+            sessionCount.textContent = `${markedStudentIds.size} Enrolled`;
+        }
+
+        // Web Audio Synthesizer for beep confirmation
+        function playChime() {
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(660, audioCtx.currentTime); // E5 note
+                osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.1); // A5 note
+                
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.3);
+            } catch (e) {
+                console.warn("Audio Context blocked or unsupported:", e);
+            }
+        }
+
+        // Handle Manual Form Override
+        const manualForm = document.getElementById("manualAttendanceForm");
+        const feedback = document.getElementById("manualFeedback");
+        
+        manualForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            
+            const studentId = document.getElementById("manual_student_id").value.trim();
+            const status = "Present";
+            const subjectId = subjectSelect.value;
+            
+            if (!subjectId) {
+                alert("Please select a subject session first.");
+                return;
+            }
+            
+            feedback.innerHTML = '<span class="text-secondary">Submitting...</span>';
+            
+            try {
+                const response = await fetch("/api/mark_manual", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        student_id: studentId,
+                        subject_id: subjectId,
+                        status: status
+                    })
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    feedback.innerHTML = `<span class="text-success"><i class="fa-solid fa-circle-check"></i> ${data.message}</span>`;
+                    
+                    if (!markedStudentIds.has(studentId)) {
+                        markedStudentIds.add(studentId);
+                        logStudentSuccess(studentId, data.student_name, status);
+                        playChime();
+                    }
+                    manualForm.reset();
+                } else {
+                    feedback.innerHTML = `<span class="text-danger"><i class="fa-solid fa-circle-xmark"></i> ${data.message}</span>`;
+                }
+            } catch (err) {
+                feedback.innerHTML = '<span class="text-danger"><i class="fa-solid fa-circle-xmark"></i> Network connection error.</span>';
+                console.error(err);
+            }
+        });
+        
+        // Stop camera on page navigate
+        window.addEventListener("beforeunload", () => {
+            if (isScanning) {
+                stopScanner();
+            }
+        });
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Smart Attendance System{% endblock %}
+{% block page_title %}Dashboard Overview{% endblock %}
+
+{% block content %}
+<!-- Statistics Row -->
+<div class="row g-4 mb-4">
+    <!-- Total Students -->
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="custom-card stat-card h-100">
+            <div>
+                <p class="text-secondary mb-1">Total Enrolled Students</p>
+                <h3 class="text-white mb-0 fw-bold">{{ stats.total_students }}</h3>
+            </div>
+            <div class="stat-icon primary">
+                <i class="fa-solid fa-users"></i>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Total Classes -->
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="custom-card stat-card h-100">
+            <div>
+                <p class="text-secondary mb-1">Total Subjects</p>
+                <h3 class="text-white mb-0 fw-bold">{{ stats.total_subjects }}</h3>
+            </div>
+            <div class="stat-icon warning">
+                <i class="fa-solid fa-book"></i>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Today Attendance -->
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="custom-card stat-card h-100">
+            <div>
+                <p class="text-secondary mb-1">Today's Presence Rate</p>
+                <h3 class="text-white mb-0 fw-bold">{{ stats.today_rate }}%</h3>
+            </div>
+            <div class="stat-icon success">
+                <i class="fa-solid fa-calendar-check"></i>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Faculty Users -->
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="custom-card stat-card h-100">
+            <div>
+                <p class="text-secondary mb-1">Faculty & Staff</p>
+                <h3 class="text-white mb-0 fw-bold">{{ stats.total_faculty }}</h3>
+            </div>
+            <div class="stat-icon danger">
+                <i class="fa-solid fa-id-card-clip"></i>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Subject Wise Bar Chart -->
+    <div class="col-12 col-lg-8">
+        <div class="custom-card h-100">
+            <h5 class="text-white mb-4 fw-bold"><i class="fa-solid fa-chart-column text-indigo me-2"></i> Attendance by Subject</h5>
+            <div style="position: relative; height: 300px;">
+                <canvas id="subjectChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Today's Presence Breakdown Doughnut -->
+    <div class="col-12 col-lg-4">
+        <div class="custom-card h-100">
+            <h5 class="text-white mb-4 fw-bold"><i class="fa-solid fa-chart-pie text-indigo me-2"></i> Attendance Status</h5>
+            <div style="position: relative; height: 300px;">
+                <canvas id="statusChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Logs Panel -->
+<div class="row">
+    <div class="col-12">
+        <div class="custom-card">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h5 class="text-white mb-0 fw-bold"><i class="fa-solid fa-clock-rotate-left text-indigo me-2"></i> Recent Scanner Logs</h5>
+                <a href="{{ url_for('reports') }}" class="btn btn-sm btn-outline-secondary">View All Logs</a>
+            </div>
+            
+            <div class="table-responsive">
+                <table class="table table-custom table-hover m-0">
+                    <thead>
+                        <tr>
+                            <th>Student ID</th>
+                            <th>Name</th>
+                            <th>Subject</th>
+                            <th>Timestamp</th>
+                            <th>Status</th>
+                            <th>Marked By</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if recent_logs %}
+                            {% for log in recent_logs %}
+                            <tr>
+                                <td><code>{{ log.student_id }}</code></td>
+                                <td class="fw-medium text-white">{{ log.student_name }}</td>
+                                <td>{{ log.subject_name }} ({{ log.subject_code }})</td>
+                                <td>{{ log.date }} {{ log.time }}</td>
+                                <td>
+                                    {% if log.status == 'Present' %}
+                                        <span class="badge badge-custom badge-present">Present</span>
+                                    {% elif log.status == 'Absent' %}
+                                        <span class="badge badge-custom badge-absent">Absent</span>
+                                    {% else %}
+                                        <span class="badge badge-custom badge-late">Late</span>
+                                    {% endif %}
+                                </td>
+                                <td><small class="text-muted">{{ log.marked_by }}</small></td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="6" class="text-center py-4 text-secondary">
+                                    <i class="fa-regular fa-folder-open fa-2x mb-3 d-block"></i>
+                                    No attendance records found for today yet.
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- Chart.js Library -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        // Theme defaults
+        Chart.defaults.color = '#94a3b8';
+        Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.08)';
+
+        // 1. Subject chart (Bar)
+        const subCtx = document.getElementById('subjectChart').getContext('2d');
+        const subjectLabels = {{ chart_data.subject_labels | tojson }};
+        const subjectData = {{ chart_data.subject_data | tojson }};
+        
+        new Chart(subCtx, {
+            type: 'bar',
+            data: {
+                labels: subjectLabels.length > 0 ? subjectLabels : ['No Data'],
+                datasets: [{
+                    label: 'Presence Rate (%)',
+                    data: subjectData.length > 0 ? subjectData : [0],
+                    backgroundColor: 'rgba(99, 102, 241, 0.75)',
+                    borderColor: '#6366f1',
+                    borderWidth: 1,
+                    borderRadius: 6,
+                    hoverBackgroundColor: 'rgba(99, 102, 241, 0.95)'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        ticks: {
+                            callback: function(value) { return value + "%"; }
+                        }
+                    }
+                },
+                plugins: {
+                    legend: { display: false }
+                }
+            }
+        });
+
+        // 2. Status chart (Doughnut)
+        const statusCtx = document.getElementById('statusChart').getContext('2d');
+        const statusData = {{ chart_data.status_counts | tojson }}; // [present, late, absent]
+        
+        new Chart(statusCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Present', 'Late', 'Absent'],
+                datasets: [{
+                    data: statusData,
+                    backgroundColor: [
+                        'rgba(16, 185, 129, 0.85)', // Success
+                        'rgba(245, 158, 11, 0.85)', // Warning
+                        'rgba(239, 68, 68, 0.85)'   // Danger
+                    ],
+                    borderColor: '#1e293b',
+                    borderWidth: 3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            padding: 20,
+                            font: { family: "'Outfit', sans-serif" }
+                        }
+                    }
+                },
+                cutout: '65%'
+            }
+        });
+    });
+</script>
+{% endblock %}

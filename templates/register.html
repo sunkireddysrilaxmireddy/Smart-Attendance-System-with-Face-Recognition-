@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+
+{% block title %}Register Student - Smart Attendance System{% endblock %}
+{% block page_title %}Student Registration & Face Enrollment{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Student Registration Form -->
+    <div class="col-12 col-xl-6">
+        <div class="custom-card h-100">
+            <h5 class="text-white mb-4 fw-bold"><i class="fa-solid fa-id-card text-indigo me-2"></i> Student Details</h5>
+            
+            <form action="{{ url_for('register_student') }}" method="POST" enctype="multipart/form-data" id="registrationForm">
+                <div class="row g-3">
+                    <!-- Student ID / Roll Number -->
+                    <div class="col-12 col-md-6">
+                        <label class="form-label-custom" for="student_id">Student ID / Roll Number</label>
+                        <input type="text" class="form-control form-control-custom" id="student_id" name="student_id" placeholder="e.g. STU2026001" required>
+                    </div>
+
+                    <!-- Full Name -->
+                    <div class="col-12 col-md-6">
+                        <label class="form-label-custom" for="name">Full Name</label>
+                        <input type="text" class="form-control form-control-custom" id="name" name="name" placeholder="e.g. John Doe" required>
+                    </div>
+
+                    <!-- Email Address -->
+                    <div class="col-12">
+                        <label class="form-label-custom" for="email">Institutional Email</label>
+                        <input type="email" class="form-control form-control-custom" id="email" name="email" placeholder="e.g. john.doe@university.edu" required>
+                    </div>
+
+                    <!-- Department -->
+                    <div class="col-12 col-md-6">
+                        <label class="form-label-custom" for="department">Department</label>
+                        <select class="form-select form-control-custom" id="department" name="department" required>
+                            <option value="" disabled selected>Select Department</option>
+                            <option value="Computer Science">Computer Science & Engineering</option>
+                            <option value="Information Technology">Information Technology</option>
+                            <option value="Electronics & Communication">Electronics & Communication</option>
+                            <option value="Electrical Engineering">Electrical Engineering</option>
+                            <option value="Mechanical Engineering">Mechanical Engineering</option>
+                        </select>
+                    </div>
+
+                    <!-- Semester -->
+                    <div class="col-12 col-md-6">
+                        <label class="form-label-custom" for="semester">Semester</label>
+                        <select class="form-select form-control-custom" id="semester" name="semester" required>
+                            <option value="" disabled selected>Select Semester</option>
+                            <option value="Semester 1">Semester 1</option>
+                            <option value="Semester 2">Semester 2</option>
+                            <option value="Semester 3">Semester 3</option>
+                            <option value="Semester 4">Semester 4</option>
+                            <option value="Semester 5">Semester 5</option>
+                            <option value="Semester 6">Semester 6</option>
+                            <option value="Semester 7">Semester 7</option>
+                            <option value="Semester 8">Semester 8</option>
+                        </select>
+                    </div>
+
+                    <!-- Enrollment Input Source Options -->
+                    <div class="col-12 mt-4 pt-3 border-top border-secondary-subtle">
+                        <label class="form-label-custom d-block mb-3">Face Enrolment Method</label>
+                        <div class="form-check form-check-inline me-4">
+                            <input class="form-check-input" type="radio" name="enroll_method" id="method_webcam" value="webcam" checked>
+                            <label class="form-check-label text-white fw-medium" for="method_webcam">
+                                <i class="fa-solid fa-camera me-1"></i> Live Webcam Capture
+                            </label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="enroll_method" id="method_file" value="file">
+                            <label class="form-check-label text-white fw-medium" for="method_file">
+                                <i class="fa-solid fa-file-image me-1"></i> Upload Photo File
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- File Upload Input (Hidden by default) -->
+                    <div class="col-12 d-none" id="fileUploadContainer">
+                        <label class="form-label-custom" for="photo_file">Upload Student Photo</label>
+                        <input type="file" class="form-control form-control-custom" id="photo_file" name="photo_file" accept=".jpg, .jpeg, .png">
+                        <small class="text-secondary mt-1 d-block">Ensure the photo is clear, well-lit, and contains only one face.</small>
+                    </div>
+
+                    <!-- Hidden Input for Webcam Base64 Data -->
+                    <input type="hidden" id="face_image_base64" name="face_image_base64">
+
+                    <!-- Submit Button -->
+                    <div class="col-12 mt-4">
+                        <button type="submit" class="btn btn-primary-custom w-100 py-3 justify-content-center" id="btnRegisterSubmit">
+                            <i class="fa-solid fa-circle-check"></i>
+                            <span>Register & Enroll Face</span>
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Face Enrollment Live capture card -->
+    <div class="col-12 col-xl-6" id="webcamEnrollmentCard">
+        <div class="custom-card text-center d-flex flex-column align-items-center justify-content-center h-100">
+            <h5 class="text-white mb-3 fw-bold self-start w-100 text-start">
+                <i class="fa-solid fa-camera text-indigo me-2"></i> Face Capturing
+            </h5>
+            
+            <div class="camera-container pulse-scanning mb-3 w-100" style="max-height: 380px;">
+                <video id="webcam" class="camera-feed" playsinline autoplay></video>
+                <div class="camera-overlay">
+                    <div class="scanner-line"></div>
+                </div>
+            </div>
+
+            <!-- Action Controls -->
+            <div class="d-flex gap-2 w-100 justify-content-center mb-3">
+                <button type="button" class="btn btn-outline-secondary" id="btnStartCam">
+                    <i class="fa-solid fa-video me-1"></i> Start Camera
+                </button>
+                <button type="button" class="btn btn-primary-custom" id="btnCapture" disabled>
+                    <i class="fa-solid fa-expand me-1"></i> Capture Snapshot
+                </button>
+            </div>
+
+            <!-- Preview Card -->
+            <div class="card bg-dark border-secondary p-3 w-100 d-none text-start" id="snapshotPreviewCard">
+                <div class="d-flex align-items-center gap-3">
+                    <img id="snapshotPreviewImg" src="" alt="Capture Snapshot" class="rounded-3 border border-secondary" style="width: 120px; height: 90px; object-fit: cover; transform: scaleX(-1);">
+                    <div>
+                        <h6 class="text-white mb-1 fw-bold"><i class="fa-solid fa-image text-success me-1"></i> Snapshot Captured</h6>
+                        <small class="text-secondary d-block mb-2">This snapshot will be analyzed to generate the face mapping token.</small>
+                        <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2" id="btnDiscardSnapshot">
+                            <i class="fa-solid fa-trash-can"></i> Retake
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="alert alert-custom alert-custom-info w-100 text-start mt-3 small mb-0">
+                <div class="d-flex gap-2">
+                    <i class="fa-solid fa-circle-info mt-1"></i>
+                    <div>
+                        <strong>Face Capture Instructions:</strong>
+                        <ul class="m-0 ps-3 mt-1">
+                            <li>Position the student centrally in front of the camera.</li>
+                            <li>Ensure good face illumination (avoid strong backlight).</li>
+                            <li>Ask the student to maintain a neutral or smiling expression.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const webcamCard = document.getElementById("webcamEnrollmentCard");
+        const fileContainer = document.getElementById("fileUploadContainer");
+        const base64Input = document.getElementById("face_image_base64");
+        
+        const methodWebcam = document.getElementById("method_webcam");
+        const methodFile = document.getElementById("method_file");
+        
+        const btnStartCam = document.getElementById("btnStartCam");
+        const btnCapture = document.getElementById("btnCapture");
+        const btnDiscard = document.getElementById("btnDiscardSnapshot");
+        
+        const previewCard = document.getElementById("snapshotPreviewCard");
+        const previewImg = document.getElementById("snapshotPreviewImg");
+        const fileInput = document.getElementById("photo_file");
+        
+        let controller = new WebcamController("webcam");
+        let isCameraRunning = false;
+
+        // Toggle capture modes
+        methodWebcam.addEventListener("change", () => {
+            webcamCard.classList.remove("d-none");
+            fileContainer.classList.add("d-none");
+            fileInput.required = false;
+            // Clear base64 if toggling
+            if (!previewCard.classList.contains("d-none")) {
+                base64Input.required = true;
+            } else {
+                base64Input.required = false;
+            }
+        });
+
+        methodFile.addEventListener("change", () => {
+            webcamCard.classList.add("d-none");
+            fileContainer.classList.remove("d-none");
+            fileInput.required = true;
+            base64Input.required = false;
+            if (isCameraRunning) {
+                controller.stop();
+                isCameraRunning = false;
+                btnStartCam.innerHTML = '<i class="fa-solid fa-video me-1"></i> Start Camera';
+                btnCapture.disabled = true;
+            }
+        });
+
+        // Camera actions
+        btnStartCam.addEventListener("click", async () => {
+            if (!isCameraRunning) {
+                const started = await controller.start();
+                if (started) {
+                    isCameraRunning = true;
+                    btnStartCam.innerHTML = '<i class="fa-solid fa-video-slash me-1"></i> Stop Camera';
+                    btnCapture.disabled = false;
+                } else {
+                    alert("Unable to open the camera stream. Please check browser permissions.");
+                }
+            } else {
+                controller.stop();
+                isCameraRunning = false;
+                btnStartCam.innerHTML = '<i class="fa-solid fa-video me-1"></i> Start Camera';
+                btnCapture.disabled = true;
+            }
+        });
+
+        // Capture snapshot
+        btnCapture.addEventListener("click", () => {
+            const frame = controller.captureFrame("image/jpeg", 0.9);
+            if (frame) {
+                base64Input.value = frame;
+                previewImg.src = frame;
+                previewCard.classList.remove("d-none");
+                // Stop camera after capture to save resources
+                controller.stop();
+                isCameraRunning = false;
+                btnStartCam.innerHTML = '<i class="fa-solid fa-video me-1"></i> Start Camera';
+                btnCapture.disabled = true;
+            }
+        });
+
+        // Discard / Retake
+        btnDiscard.addEventListener("click", async () => {
+            base64Input.value = "";
+            previewImg.src = "";
+            previewCard.classList.add("d-none");
+            
+            // Auto restart camera
+            const started = await controller.start();
+            if (started) {
+                isCameraRunning = true;
+                btnStartCam.innerHTML = '<i class="fa-solid fa-video-slash me-1"></i> Stop Camera';
+                btnCapture.disabled = false;
+            }
+        });
+
+        // Form validation before submit
+        document.getElementById("registrationForm").addEventListener("submit", (e) => {
+            if (methodWebcam.checked && !base64Input.value) {
+                e.preventDefault();
+                alert("Please start the camera and capture a snapshot first to enroll the face.");
+            }
+        });
+    });
+</script>
+{% endblock %}

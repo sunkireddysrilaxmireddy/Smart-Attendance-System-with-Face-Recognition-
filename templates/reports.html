@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block title %}Reports & History - Smart Attendance System{% endblock %}
+{% block page_title %}Attendance History & Reports{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Filters Sidebar / Panel -->
+    <div class="col-12">
+        <div class="custom-card mb-4">
+            <h5 class="text-white mb-3 fw-bold"><i class="fa-solid fa-filter-list text-indigo me-2"></i> Query Attendance Registry</h5>
+            
+            <form method="GET" action="{{ url_for('reports') }}" id="filterForm">
+                <div class="row g-3">
+                    <!-- Date Range -->
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label class="form-label-custom" for="start_date">Start Date</label>
+                        <input type="date" class="form-control form-control-custom" id="start_date" name="start_date" value="{{ filters.start_date }}">
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label class="form-label-custom" for="end_date">End Date</label>
+                        <input type="date" class="form-control form-control-custom" id="end_date" name="end_date" value="{{ filters.end_date }}">
+                    </div>
+
+                    <!-- Student Roll/ID -->
+                    <div class="col-12 col-md-3">
+                        <label class="form-label-custom" for="student_id">Student ID</label>
+                        <input type="text" class="form-control form-control-custom" id="student_id" name="student_id" placeholder="e.g. STU2026001" value="{{ filters.student_id }}">
+                    </div>
+
+                    <!-- Subject filter -->
+                    <div class="col-12 col-md-3">
+                        <label class="form-label-custom" for="subject_id">Subject</label>
+                        <select class="form-select form-control-custom" id="subject_id" name="subject_id">
+                            <option value="">All Subjects</option>
+                            {% for subject in subjects %}
+                            <option value="{{ subject.id }}" {% if filters.subject_id == subject.id|string %}selected{% endif %}>{{ subject.name }} ({{ subject.code }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Department -->
+                    <div class="col-12 col-md-4">
+                        <label class="form-label-custom" for="department">Department</label>
+                        <select class="form-select form-control-custom" id="department" name="department">
+                            <option value="">All Departments</option>
+                            <option value="Computer Science" {% if filters.department == 'Computer Science' %}selected{% endif %}>Computer Science</option>
+                            <option value="Information Technology" {% if filters.department == 'Information Technology' %}selected{% endif %}>Information Technology</option>
+                            <option value="Electronics & Communication" {% if filters.department == 'Electronics & Communication' %}selected{% endif %}>Electronics & Communication</option>
+                            <option value="Electrical Engineering" {% if filters.department == 'Electrical Engineering' %}selected{% endif %}>Electrical Engineering</option>
+                            <option value="Mechanical Engineering" {% if filters.department == 'Mechanical Engineering' %}selected{% endif %}>Mechanical Engineering</option>
+                        </select>
+                    </div>
+
+                    <!-- Status filter -->
+                    <div class="col-12 col-md-4">
+                        <label class="form-label-custom" for="status">Presence Status</label>
+                        <select class="form-select form-control-custom" id="status" name="status">
+                            <option value="">All Statuses</option>
+                            <option value="Present" {% if filters.status == 'Present' %}selected{% endif %}>Present</option>
+                            <option value="Late" {% if filters.status == 'Late' %}selected{% endif %}>Late</option>
+                            <option value="Absent" {% if filters.status == 'Absent' %}selected{% endif %}>Absent</option>
+                        </select>
+                    </div>
+
+                    <!-- Action Controls -->
+                    <div class="col-12 col-md-4 d-flex align-items-end gap-2">
+                        <button type="submit" class="btn btn-primary-custom w-100 justify-content-center py-2">
+                            <i class="fa-solid fa-search"></i> Search Logs
+                        </button>
+                        <a href="{{ url_for('reports') }}" class="btn btn-outline-secondary py-2" title="Reset Queries">
+                            <i class="fa-solid fa-rotate-left"></i>
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Stats Summary Row -->
+    <div class="col-12">
+        <div class="row g-3">
+            <div class="col-6 col-sm-3">
+                <div class="custom-card bg-dark py-3 px-4 border border-secondary text-center">
+                    <span class="text-secondary small d-block mb-1">Total Matched Records</span>
+                    <h4 class="text-white mb-0 fw-bold">{{ summary.total }}</h4>
+                </div>
+            </div>
+            <div class="col-6 col-sm-3">
+                <div class="custom-card bg-dark py-3 px-4 border border-success-subtle text-center">
+                    <span class="text-success small d-block mb-1">Presents</span>
+                    <h4 class="text-success mb-0 fw-bold">{{ summary.present }}</h4>
+                </div>
+            </div>
+            <div class="col-6 col-sm-3">
+                <div class="custom-card bg-dark py-3 px-4 border border-warning-subtle text-center">
+                    <span class="text-warning small d-block mb-1">Lates</span>
+                    <h4 class="text-warning mb-0 fw-bold">{{ summary.late }}</h4>
+                </div>
+            </div>
+            <div class="col-6 col-sm-3">
+                <div class="custom-card bg-dark py-3 px-4 border border-danger-subtle text-center">
+                    <span class="text-danger small d-block mb-1">Absents</span>
+                    <h4 class="text-danger mb-0 fw-bold">{{ summary.absent }}</h4>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Results Table -->
+    <div class="col-12">
+        <div class="custom-card">
+            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-3 mb-4">
+                <h5 class="text-white mb-0 fw-bold"><i class="fa-solid fa-table text-indigo me-2"></i> Query Results</h5>
+                
+                <!-- Export Triggers -->
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-success" id="btnExportExcel" {% if not logs %}disabled{% endif %}>
+                        <i class="fa-regular fa-file-excel me-1"></i> Export to Excel
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="btnExportPDF" {% if not logs %}disabled{% endif %}>
+                        <i class="fa-regular fa-file-pdf me-1"></i> Export to PDF
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-custom table-hover m-0">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Time</th>
+                            <th>Student ID</th>
+                            <th>Student Name</th>
+                            <th>Department</th>
+                            <th>Subject</th>
+                            <th>Status</th>
+                            <th>Marked By</th>
+                            {% if session.get('role') == 'Admin' %}
+                            <th class="text-end">Actions</th>
+                            {% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if logs %}
+                            {% for log in logs %}
+                            <tr>
+                                <td>{{ log.date }}</td>
+                                <td><code>{{ log.time }}</code></td>
+                                <td><code>{{ log.student_id }}</code></td>
+                                <td class="fw-semibold text-white">{{ log.student_name }}</td>
+                                <td>{{ log.department }}</td>
+                                <td>{{ log.subject_name }}</td>
+                                <td>
+                                    {% if log.status == 'Present' %}
+                                        <span class="badge badge-custom badge-present">Present</span>
+                                    {% elif log.status == 'Absent' %}
+                                        <span class="badge badge-custom badge-absent">Absent</span>
+                                    {% else %}
+                                        <span class="badge badge-custom badge-late">Late</span>
+                                    {% endif %}
+                                </td>
+                                <td><small class="text-muted">{{ log.marked_by }}</small></td>
+                                {% if session.get('role') == 'Admin' %}
+                                <td class="text-end">
+                                    <form action="{{ url_for('delete_attendance') }}" method="POST" class="d-inline" onsubmit="return confirm('Remove this attendance entry from registry?');">
+                                        <input type="hidden" name="attendance_id" value="{{ log.id }}">
+                                        <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="Delete record">
+                                            <i class="fa-regular fa-circle-xmark fa-lg"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="9" class="text-center py-5 text-secondary">
+                                    <i class="fa-solid fa-rectangle-list fa-3x mb-3 d-block"></i>
+                                    No records found matching the query parameters.
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const btnExcel = document.getElementById("btnExportExcel");
+        const btnPDF = document.getElementById("btnExportPDF");
+        
+        // Export queries concatenation helper
+        function getQueryString() {
+            const form = document.getElementById("filterForm");
+            const formData = new FormData(form);
+            const params = new URLSearchParams();
+            
+            for (const [key, value] of formData.entries()) {
+                if (value) {
+                    params.append(key, value);
+                }
+            }
+            return params.toString();
+        }
+
+        btnExcel.addEventListener("click", () => {
+            const qs = getQueryString();
+            window.location.href = `/reports/export/excel?${qs}`;
+        });
+
+        btnPDF.addEventListener("click", () => {
+            const qs = getQueryString();
+            window.location.href = `/reports/export/pdf?${qs}`;
+        });
+    });
+</script>
+{% endblock %}

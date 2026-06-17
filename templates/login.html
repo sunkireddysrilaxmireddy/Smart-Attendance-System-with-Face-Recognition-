@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Smart Attendance AI</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+    <!-- Custom Style Sheet -->
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+<body class="login-bg">
+
+    <!-- Direct page navigation -->
+    <header class="login-page-nav">
+        <div class="login-page-nav-brand">
+            <i class="fa-solid fa-user-shield"></i>
+            <div class="login-page-nav-brand-text">
+                <span>SmartAttend AI</span>
+                <small class="sidebar-brand-tagline">Powered by Apexium</small>
+            </div>
+        </div>
+        <div class="login-page-nav-actions">
+            <a href="{{ url_for('index') }}" class="login-nav-btn {% if active_tab != 'signup' %}active{% endif %}">
+                <i class="fa-solid fa-right-to-bracket"></i> Login
+            </a>
+            <a href="{{ url_for('index', tab='signup') }}" class="login-nav-btn {% if active_tab == 'signup' %}active{% endif %}">
+                <i class="fa-solid fa-user-plus"></i> Sign Up
+            </a>
+            <a href="{{ url_for('dashboard') }}" class="login-nav-btn">
+                <i class="fa-solid fa-gauge-high"></i> Dashboard
+            </a>
+        </div>
+    </header>
+
+    <div class="container d-flex justify-content-center login-page-content">
+        <div class="custom-card glass-card login-card shadow-lg text-center border-0 animate-fade-in">
+            <!-- Brand Icon -->
+            <div class="brand-icon mb-4">
+                <div class="d-inline-flex align-items-center justify-content-center bg-indigo-subtle text-indigo rounded-circle shadow-sm" style="width: 72px; height: 72px; background-color: rgba(99, 102, 241, 0.15); color: #6366f1;">
+                    <i class="fa-solid fa-user-shield fa-2x"></i>
+                </div>
+            </div>
+
+            <h3 class="text-white mb-1 fw-bold">Welcome</h3>
+            <p class="text-secondary mb-4 auth-subtitle" id="authSubtitle">
+                {% if active_tab == 'signup' %}
+                    Create an account to access the attendance portal
+                {% else %}
+                    Sign in with your account to continue
+                {% endif %}
+            </p>
+
+            <!-- Flash Messages inside Login Card -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category if category != 'error' else 'danger' }} py-2 px-3 mb-3 border-0 small text-start rounded-3" role="alert">
+                            <i class="fa-solid fa-circle-exclamation me-1"></i> {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            {% if logged_in_user %}
+            <div class="login-session-note mb-4">
+                <i class="fa-solid fa-circle-check text-success me-1"></i>
+                Signed in as <strong>{{ logged_in_user.name }}</strong> ({{ logged_in_user.role }}).
+                <a href="{{ url_for('dashboard') }}" class="login-session-link">Go to Dashboard</a>
+                or
+                <a href="{{ url_for('logout') }}" class="login-session-link">sign out</a>.
+            </div>
+            {% else %}
+            <div class="auth-tabs mb-4">
+                <button type="button" class="auth-tab-btn {% if active_tab != 'signup' %}active{% endif %}" data-auth-tab="login">
+                    <i class="fa-solid fa-right-to-bracket me-1"></i> Login
+                </button>
+                <button type="button" class="auth-tab-btn {% if active_tab == 'signup' %}active{% endif %}" data-auth-tab="signup">
+                    <i class="fa-solid fa-user-plus me-1"></i> Sign Up
+                </button>
+            </div>
+
+            <!-- Login Form -->
+            <div class="auth-panel {% if active_tab != 'signup' %}active{% endif %}" id="loginPanel">
+                <form action="{{ url_for('login') }}" method="POST">
+                    <div class="mb-3 text-start">
+                        <label class="form-label-custom" for="login_role">Access Role</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">
+                                <i class="fa-solid fa-users"></i>
+                            </span>
+                            <select class="form-select form-control-custom" id="login_role" name="role" required>
+                                <option value="Admin" selected>Administrator</option>
+                                <option value="Faculty">Faculty In-charge</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3 text-start">
+                        <label class="form-label-custom" for="login_username">Username</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">
+                                <i class="fa-solid fa-user"></i>
+                            </span>
+                            <input type="text" class="form-control form-control-custom" id="login_username" name="username" placeholder="Enter username" required autocomplete="username">
+                        </div>
+                    </div>
+
+                    <div class="mb-4 text-start">
+                        <label class="form-label-custom" for="login_password">Password</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">
+                                <i class="fa-solid fa-key"></i>
+                            </span>
+                            <input type="password" class="form-control form-control-custom" id="login_password" name="password" placeholder="Enter password" required autocomplete="current-password">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary-custom w-100 py-3 justify-content-center">
+                        <i class="fa-solid fa-right-to-bracket me-1"></i>
+                        <span>Login</span>
+                    </button>
+                </form>
+
+                <p class="text-secondary small mt-4 mb-0">
+                    New here?
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline auth-switch-link" data-auth-tab="signup">Create an account</button>
+                </p>
+            </div>
+
+            <!-- Sign Up Form -->
+            <div class="auth-panel {% if active_tab == 'signup' %}active{% endif %}" id="signupPanel">
+                <form action="{{ url_for('signup') }}" method="POST">
+                    <div class="mb-3 text-start">
+                        <label class="form-label-custom" for="signup_name">Full Name</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">
+                                <i class="fa-solid fa-id-card"></i>
+                            </span>
+                            <input type="text" class="form-control form-control-custom" id="signup_name" name="name" placeholder="Enter your full name" required autocomplete="name">
+                        </div>
+                    </div>
+
+                    <div class="mb-3 text-start">
+                        <label class="form-label-custom" for="signup_role">Access Role</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">
+                                <i class="fa-solid fa-users"></i>
+                            </span>
+                            <select class="form-select form-control-custom" id="signup_role" name="role" required>
+                                <option value="Faculty" selected>Faculty In-charge</option>
+                                <option value="Admin">Administrator</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3 text-start">
+                        <label class="form-label-custom" for="signup_username">Username</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">
+                                <i class="fa-solid fa-user"></i>
+                            </span>
+                            <input type="text" class="form-control form-control-custom" id="signup_username" name="username" placeholder="Choose a username" required autocomplete="username" minlength="3">
+                        </div>
+                    </div>
+
+                    <div class="mb-3 text-start">
+                        <label class="form-label-custom" for="signup_email">Email</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">
+                                <i class="fa-solid fa-envelope"></i>
+                            </span>
+                            <input type="email" class="form-control form-control-custom" id="signup_email" name="email" placeholder="Enter your email" required autocomplete="email">
+                        </div>
+                    </div>
+
+                    <div class="mb-3 text-start">
+                        <label class="form-label-custom" for="signup_password">Password</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">
+                                <i class="fa-solid fa-key"></i>
+                            </span>
+                            <input type="password" class="form-control form-control-custom" id="signup_password" name="password" placeholder="Create a password (min. 6 characters)" required autocomplete="new-password" minlength="6">
+                        </div>
+                    </div>
+
+                    <div class="mb-4 text-start">
+                        <label class="form-label-custom" for="signup_confirm_password">Confirm Password</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">
+                                <i class="fa-solid fa-lock"></i>
+                            </span>
+                            <input type="password" class="form-control form-control-custom" id="signup_confirm_password" name="confirm_password" placeholder="Re-enter your password" required autocomplete="new-password" minlength="6">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary-custom w-100 py-3 justify-content-center">
+                        <i class="fa-solid fa-user-plus me-1"></i>
+                        <span>Create Account</span>
+                    </button>
+                </form>
+
+                <p class="text-secondary small mt-4 mb-0">
+                    Already have an account?
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline auth-switch-link" data-auth-tab="login">Log in</button>
+                </p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Bootstrap Bundle JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        (function () {
+            const tabButtons = document.querySelectorAll("[data-auth-tab]");
+            const panels = document.querySelectorAll(".auth-panel");
+            const subtitle = document.getElementById("authSubtitle");
+            const navButtons = document.querySelectorAll(".login-page-nav-actions .login-nav-btn");
+
+            function setActiveTab(tab) {
+                tabButtons.forEach((btn) => {
+                    btn.classList.toggle("active", btn.dataset.authTab === tab);
+                });
+                panels.forEach((panel) => {
+                    panel.classList.toggle("active", panel.id === `${tab}Panel`);
+                });
+                if (subtitle) {
+                    subtitle.textContent = tab === "signup"
+                        ? "Create an account to access the attendance portal"
+                        : "Sign in with your account to continue";
+                }
+                navButtons.forEach((btn) => {
+                    const isSignup = btn.textContent.trim().startsWith("Sign Up");
+                    const isLogin = btn.textContent.trim().startsWith("Login");
+                    if (isSignup) btn.classList.toggle("active", tab === "signup");
+                    if (isLogin) btn.classList.toggle("active", tab === "login");
+                });
+            }
+
+            tabButtons.forEach((btn) => {
+                btn.addEventListener("click", () => setActiveTab(btn.dataset.authTab));
+            });
+        })();
+    </script>
+</body>
+</html>
